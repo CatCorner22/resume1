@@ -20,6 +20,7 @@ On the Record step, paste a single-column resume or a Plainline JSON file and ch
 
 The reader copies contact lines, role headings, bullets, school lines, and the skills section. It does not guess a skill from a bullet, turn a summary into a job, or calculate years of experience. A resume with no experience heading does not become roles. Fields the reader did not find are left as they were.
 
+## JSON
 
 - Resume, letter, record, and review: **Download .json**. `format` is `plainline`, version 1.
 - Tracker: **Download tracker .json**. `format` is `plainline.tracker`, version 1.
