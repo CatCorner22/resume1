@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { buildPacket } from "./engine.ts";
+import { PRACTICE } from "./sample.ts";
+import { asProof, hasPhone } from "./text.ts";
+import type { Inputs } from "./types.ts";
+
+describe("plainline", () => {
+  const packet = buildPacket(PRACTICE, new Set());
+
+  it("echoes posting language only for supported work", () => {
+    assert.match(packet.resume, /account reconciliation/i);
+    assert.match(packet.resume, /variance analysis/i);
+    assert.match(packet.resume, /flux comments/i);
+    assert.equal(/oracle fusion/i.test(packet.letter), false);
+    assert.match(packet.letter, /account reconciliation/i);
+    if (/variance analysis/i.test(packet.letter)) {
+      assert.match(packet.letter, /flux/i);
+    }
+  });
+
+  it("does not invent the missing system or a year count", () => {
+    assert.equal(/oracle fusion/i.test(packet.resume), false);
+    assert.equal(/oracle fusion/i.test(packet.letter), false);
+    assert.equal(/3\+ years/i.test(packet.resume), false);
+    assert.equal(/internal controls/i.test(packet.letter), false);
+    assert.equal(/clear writing/i.test(packet.letter), false);
+    assert.ok(packet.gaps.some((gap) => /oracle/i.test(gap.postingSays)));
+    assert.ok(packet.gaps.some((gap) => gap.id === "years"));
+    assert.ok(packet.gaps.some((gap) => /internal controls/i.test(gap.postingSays)));
+    assert.equal(
+      packet.gaps.some((gap) => /hiring/i.test(gap.postingSays)),
+      false,
+    );
+  });
+
+  it("keeps a single-column resume and a plain letter", () => {
+    assert.match(packet.resume, /^Casey Nguyen\n/);
+    assert.match(packet.resume, /\nEXPERIENCE\n/);
+    assert.match(packet.resume, /\nSKILLS\n/);
+    assert.equal(packet.resume.includes("\u2014"), false);
+    assert.equal(packet.letter.includes("\u2014"), false);
+    assert.equal(/excited|leverage|delve|tapestry|robust/i.test(packet.letter), false);
+    assert.match(packet.letter, /I can explain any line above/);
+    assert.ok(packet.letterWords < 400);
+    assert.ok(packet.score > 50 && packet.score < 100);
+    assert.ok(packet.checks.find((check) => check.label.startsWith("A phone"))?.ok);
+  });
+
+  it("honors a rejected swap", () => {
+    const variance = packet.swaps.find((swap) => swap.name === "Variance analysis");
+    assert.ok(variance);
+    const refused = buildPacket(PRACTICE, new Set([variance.id]));
+    assert.equal(/variance analysis/i.test(refused.resume), false);
+    assert.match(refused.resume, /flux comments/i);
+  });
+
+  it("does not rename a whole skill because one word matched", () => {
+    const input: Inputs = {
+      ...PRACTICE,
+      profile: {
+        ...PRACTICE.profile,
+        skills: "advanced Excel models, bank reconciliation",
+      },
+    };
+    const next = buildPacket(input, new Set());
+    const skills = next.resume.split("SKILLS")[1] ?? "";
+    assert.match(skills, /advanced Excel models/);
+    assert.match(skills, /account reconciliation/);
+  });
+
+  it("does not treat another accounting system as Oracle", () => {
+    const input: Inputs = {
+      ...PRACTICE,
+      profile: {
+        ...PRACTICE.profile,
+        skills: `${PRACTICE.profile.skills}, SAP`,
+      },
+    };
+    const next = buildPacket(input, new Set());
+    assert.equal(/oracle fusion/i.test(next.resume), false);
+    assert.match(next.resume, /\bSAP\b/);
+    assert.ok(next.issues.some((issue) => /not the same product/i.test(issue.text)));
+  });
+
+  it("keeps acronyms intact in the letter", () => {
+    assert.equal(asProof("ACH files for 40 companies"), "ACH files for 40 companies.");
+    assert.equal(asProof("Reconciled the operating account"), "I reconciled the operating account.");
+    assert.equal(hasPhone("Dates 2022-2026"), false);
+    assert.equal(hasPhone("Call (865) 555-0148"), true);
+  });
+});

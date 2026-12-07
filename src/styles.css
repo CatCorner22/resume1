@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Source Sans 3", "Segoe UI", sans-serif;
+  --font-serif: "Fraunces", Georgia, serif;
+  --color-paper: #f3efe6;
+  --color-sheet: #fbf8f3;
+  --color-ink: #1c1915;
+  --color-muted: #5e584f;
+  --color-line: #ddd4c6;
+  --color-oxblood: #8c3a2f;
+  --color-oxblood-fg: #fff8f4;
+  --color-soft: #efe8dc;
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-oxblood);
+    outline-offset: 2px;
+  }
+}
+
+@utility btn-primary {
+  min-height: 2.75rem;
+  border: 1px solid var(--color-oxblood);
+  background: var(--color-oxblood);
+  color: var(--color-oxblood-fg);
+  padding: 0.5rem 0.9rem;
+  font-weight: 600;
+}
+
+@utility btn-ghost {
+  min-height: 2.75rem;
+  border: 1px solid var(--color-line);
+  background: var(--color-sheet);
+  color: var(--color-ink);
+  padding: 0.5rem 0.9rem;
+}
+
+@utility field {
+  width: 100%;
+  border: 1px solid var(--color-line);
+  background: var(--color-sheet);
+  color: var(--color-ink);
+  padding: 0.7rem 0.8rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
