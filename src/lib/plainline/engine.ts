@@ -304,12 +304,10 @@ export function buildPacket(input: Inputs, rejected: ReadonlySet<string>): Packe
 
   const experience = input.profile.roles
     .map((role) => {
-      const lines = splitLines(role.bullets)
-        .map((bullet) => ({ raw: bullet, score: bulletScore(bullet, coveredIds) }))
-        .sort((a, b) => b.score - a.score);
+      const lines = splitLines(role.bullets);
       const cleaned = lines
         .slice(0, 6)
-        .map((item) => cleanBullet(item.raw))
+        .map((bullet) => cleanBullet(bullet))
         .filter(Boolean)
         .map((item) => `- ${item.replace(/\.$/, "")}`);
       if (cleaned.length === 0 && !role.title.trim() && !role.org.trim()) return "";
@@ -382,7 +380,7 @@ export function buildPacket(input: Inputs, rejected: ReadonlySet<string>): Packe
   if (heldBack > 0) {
     issues.push({
       severity: "look",
-      text: `${heldBack} bullet${heldBack === 1 ? "" : "s"} stayed in the record so the resume would not run long.`,
+      text: `${heldBack} later bullet${heldBack === 1 ? "" : "s"} stayed in the record. The draft keeps your order and the first six bullets in each role.`,
     });
   }
   if (input.careerChange && !input.bridge.trim()) {

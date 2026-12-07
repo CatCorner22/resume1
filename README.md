@@ -20,6 +20,12 @@ On the Record step, paste a single-column resume or a Plainline JSON file and ch
 
 The reader copies contact lines, role headings, bullets, school lines, and the skills section. It does not guess a skill from a bullet, turn a summary into a job, or calculate years of experience. A resume with no experience heading does not become roles. Fields the reader did not find are left as they were.
 
+A date such as `03/2018 - Present` is copied as written. Present is not replaced with the current year. A school line that already contains `2015-2019` keeps both years.
+
+## Strict pair
+
+The Record and Review steps check each role the way a strict extractor pairs jobs. Bullets count only when the organization, the title, the start year, and the end year can all match. The check flags a missing year, an open role that also has an end year, two jobs that share that identity, and skills that differ only by case. It does not merge those skills and it does not invent a year. Draft bullets stay in the order you wrote them. After six in one role, later bullets stay in the record.
+
 ## JSON
 
 - Resume, letter, record, and review: **Download .json**. `format` is `plainline`, version 1.

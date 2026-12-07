@@ -46,8 +46,13 @@ const SECTION: Record<string, "experience" | "education" | "skills" | "summary" 
   awards: "skip",
 };
 
-const DATE =
-  /(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+)?(?:19|20)\d{2}\s*(?:-|–|—|to)\s*(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+)?(?:(?:19|20)\d{2}|present|current|now)/i;
+const MONTH_NAME = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?";
+const YEAR = "(?:19|20)\\d{2}";
+const NUM_MONTH = "(?:0?[1-9]|1[0-2])\\/";
+const DATE = new RegExp(
+  `(?:${MONTH_NAME}\\s+|${NUM_MONTH})?${YEAR}\\s*(?:-|–|—|to)\\s*(?:${MONTH_NAME}\\s+|${NUM_MONTH})?(?:${YEAR}|present|current|now)`,
+  "i",
+);
 
 const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
 
@@ -208,11 +213,17 @@ function parseRoles(lines: string[], notes: string[]): ParsedRole[] {
   return roles;
 }
 
+function yearToken(line: string): string {
+  const range = line.match(/(?:19|20)\d{2}\s*(?:-|–|—|to)\s*(?:19|20)\d{2}/i)?.[0] ?? "";
+  if (range) return range.replace(/\s+/g, " ").trim();
+  return line.match(/\b(?:19|20)\d{2}\b/)?.[0] ?? "";
+}
+
 function parseSchools(lines: string[], notes: string[]): ParsedSchool[] {
   const schools: ParsedSchool[] = [];
   let held = "";
   for (const line of lines) {
-    const year = line.match(/\b(?:19|20)\d{2}\b/)?.[0] ?? "";
+    const year = yearToken(line);
     if (!year && /bachelor|master|associate|doctor|ph\.?d|b\.s|b\.a|m\.s|m\.a|mba|j\.d|certificate/i.test(line)) {
       if (held) schools.push({ credential: held, school: "", year: "" });
       held = line;

@@ -60,4 +60,25 @@ Excel
     assert.equal(loose.roles.length, 0);
     assert.match(loose.notes.join(" "), /no experience heading/i);
   });
+
+  it("keeps an open numeric date and a school range as written", () => {
+    const parsed = parseResume(`Sam Lee
+sam@example.com
+
+EXPERIENCE
+Analyst
+North Clinic | 03/2018 - Present
+- Closed the month
+
+EDUCATION
+B.S. Accounting, University of Tennessee, 2015-2019
+
+SKILLS
+CI/CD, Excel
+`);
+    assert.equal(parsed.roles[0]?.dates, "03/2018 - Present");
+    assert.equal(/\b2026\b/.test(parsed.roles[0]?.dates ?? ""), false);
+    assert.equal(parsed.education[0]?.year, "2015-2019");
+    assert.equal(parsed.skills, "CI/CD, Excel");
+  });
 });

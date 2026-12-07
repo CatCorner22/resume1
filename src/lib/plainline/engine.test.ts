@@ -89,4 +89,29 @@ describe("plainline", () => {
     assert.equal(hasPhone("Dates 2022-2026"), false);
     assert.equal(hasPhone("Call (865) 555-0148"), true);
   });
+
+  it("keeps the record's bullet order when a later line matches the posting", () => {
+    const packet = buildPacket(
+      {
+        ...PRACTICE,
+        profile: {
+          ...PRACTICE.profile,
+          roles: [
+            {
+              id: "role-1",
+              title: "Analyst",
+              org: "Clinics",
+              dates: "2022-2026",
+              bullets: "Filed the paper copies.\nReconciled the operating accounts before month-end close.",
+            },
+          ],
+        },
+      },
+      new Set(),
+    );
+    const experience = packet.resume.split("EXPERIENCE")[1] ?? "";
+    const filed = experience.indexOf("Filed the paper");
+    const reconciled = experience.indexOf("Reconciled the operating");
+    assert.ok(filed >= 0 && reconciled > filed);
+  });
 });

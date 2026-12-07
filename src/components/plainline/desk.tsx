@@ -3,6 +3,7 @@ import { TrackerBoard } from "@/components/plainline/tracker-board";
 import { buildPacket, inspectDraft } from "@/lib/plainline/engine";
 import { buildExport, exportFileName } from "@/lib/plainline/export";
 import { parseResume, type ParseResult } from "@/lib/plainline/parse";
+import { strictRead } from "@/lib/plainline/strict";
 import { currentInputs, inputStamp, useDesk } from "@/lib/plainline/store";
 import type { ViewId } from "@/lib/plainline/types";
 
@@ -316,6 +317,7 @@ function Record() {
           </ul>
         ) : null}
       </div>
+      <StrictPanel />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Name" value={profile.name} onChange={(name) => setProfile({ name })} />
         <Field label="Target title" value={profile.targetTitle} onChange={(targetTitle) => setProfile({ targetTitle })} />
@@ -537,6 +539,8 @@ function Review(props: {
         </ul>
       </section>
 
+      <StrictPanel />
+
       <section className="space-y-2">
         <h3 className="font-serif text-xl">Language notes</h3>
         {props.issues.length === 0 ? (
@@ -553,6 +557,37 @@ function Review(props: {
         )}
       </section>
     </section>
+  );
+}
+
+function StrictPanel() {
+  const profile = useDesk((state) => state.profile);
+  const findings = strictRead(profile);
+  const ready = profile.roles.some((role) => role.title.trim() || role.org.trim() || role.dates.trim());
+  return (
+    <div className="space-y-3 border border-line bg-sheet p-4">
+      <h3 className="font-serif text-xl">Strict pair</h3>
+      <p className="text-sm text-muted">
+        A strict extractor counts a bullet only after the organization, the title, the start year, and the end year all
+        match. Present stays open. This check never writes the current year in its place. The draft keeps bullet order.
+      </p>
+      {!ready ? (
+        <p className="text-sm">Add a role before this check can pair a job.</p>
+      ) : findings.length === 0 ? (
+        <p className="text-sm">Every role has an organization, a title, and years a strict extractor can pair.</p>
+      ) : (
+        <ul className="space-y-2">
+          {findings.map((finding) => (
+            <li key={finding.text} className="text-sm">
+              <span className={finding.severity === "fix" ? "mr-2 font-medium text-oxblood" : "mr-2 font-medium"}>
+                {finding.severity === "fix" ? "Fix" : "Look"}
+              </span>
+              {finding.text}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
