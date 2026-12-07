@@ -14,7 +14,12 @@ On the Tracker step, copy the ChatGPT instructions and paste the JSON it returns
 
 Open a card to load that posting. Attach drafts stores the current resume, letter, and coverage score on the card.
 
-## JSON
+## Read a resume
+
+On the Record step, paste a single-column resume or a Plainline JSON file and choose **Read into the record**.
+
+The reader copies contact lines, role headings, bullets, school lines, and the skills section. It does not guess a skill from a bullet, turn a summary into a job, or calculate years of experience. A resume with no experience heading does not become roles. Fields the reader did not find are left as they were.
+
 
 - Resume, letter, record, and review: **Download .json**. `format` is `plainline`, version 1.
 - Tracker: **Download tracker .json**. `format` is `plainline.tracker`, version 1.

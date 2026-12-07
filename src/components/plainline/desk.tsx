@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
+import { TrackerBoard } from "@/components/plainline/tracker-board";
 import { buildPacket, inspectDraft } from "@/lib/plainline/engine";
 import { buildExport, exportFileName } from "@/lib/plainline/export";
+import { parseResume, type ParseResult } from "@/lib/plainline/parse";
 import { currentInputs, inputStamp, useDesk } from "@/lib/plainline/store";
 import type { ViewId } from "@/lib/plainline/types";
-import { TrackerBoard } from "@/components/plainline/tracker-board";
 
 const VIEWS: { id: ViewId; label: string; hint: string }[] = [
   { id: "posting", label: "Posting", hint: "The job, in their words" },
@@ -239,6 +240,43 @@ function Record() {
   const setCareerChange = useDesk((state) => state.setCareerChange);
   const bridge = useDesk((state) => state.bridge);
   const setBridge = useDesk((state) => state.setBridge);
+  const [pasted, setPasted] = useState("");
+  const [parsed, setParsed] = useState<ParseResult | null>(null);
+
+  function readPaste() {
+    const next = parseResume(pasted);
+    setParsed(next);
+    if (!next.ok) return;
+    setProfile({
+      ...(next.name ? { name: next.name } : {}),
+      ...(next.email ? { email: next.email } : {}),
+      ...(next.phone ? { phone: next.phone } : {}),
+      ...(next.location ? { location: next.location } : {}),
+      ...(next.targetTitle ? { targetTitle: next.targetTitle } : {}),
+      ...(next.skills ? { skills: next.skills } : {}),
+      ...(next.roles.length
+        ? {
+            roles: next.roles.map((role) => ({
+              id: crypto.randomUUID(),
+              title: role.title,
+              org: role.org,
+              dates: role.dates,
+              bullets: role.bullets,
+            })),
+          }
+        : {}),
+      ...(next.education.length
+        ? {
+            education: next.education.map((item) => ({
+              id: crypto.randomUUID(),
+              credential: item.credential,
+              school: item.school,
+              year: item.year,
+            })),
+          }
+        : {}),
+    });
+  }
 
   return (
     <section className="space-y-6">
@@ -246,6 +284,38 @@ function Record() {
         title="Your record"
         body="Enter work you can explain in an interview. One bullet per line. Plainline will not add employers, tools, or metrics."
       />
+      <div className="space-y-3 border border-line bg-sheet p-4">
+        <h3 className="font-serif text-xl">Read a resume</h3>
+        <p className="text-sm text-muted">
+          Paste a single-column resume, or Plainline JSON. The reader copies lines that are already there. It does not
+          guess a skill from a bullet, and it does not turn a summary into a job.
+        </p>
+        <textarea
+          aria-label="Resume to read"
+          className="field font-sans"
+          rows={8}
+          value={pasted}
+          onChange={(event) => setPasted(event.target.value)}
+        />
+        <button type="button" className="btn-primary" onClick={readPaste}>
+          Read into the record
+        </button>
+        {parsed ? (
+          <ul className="space-y-1 text-sm">
+            {parsed.ok ? (
+              <li>
+                Read {parsed.roles.length} role{parsed.roles.length === 1 ? "" : "s"}, {parsed.education.length} school
+                {parsed.education.length === 1 ? "" : "s"}.
+              </li>
+            ) : (
+              <li>Nothing was written into the record.</li>
+            )}
+            {parsed.notes.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Name" value={profile.name} onChange={(name) => setProfile({ name })} />
         <Field label="Target title" value={profile.targetTitle} onChange={(targetTitle) => setProfile({ targetTitle })} />
