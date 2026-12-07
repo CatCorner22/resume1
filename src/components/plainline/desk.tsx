@@ -4,6 +4,8 @@ import { buildPacket, inspectDraft } from "@/lib/plainline/engine";
 import { buildExport, exportFileName } from "@/lib/plainline/export";
 import { parseResume, type ParseResult } from "@/lib/plainline/parse";
 import { strictRead } from "@/lib/plainline/strict";
+import { pluginZipUrl, savePluginZip, withPreviewPrefix } from "@/lib/plainline/save-plugin";
+import { saveTextFile } from "@/lib/plainline/save-text";
 import { currentInputs, inputStamp, useDesk } from "@/lib/plainline/store";
 import type { ViewId } from "@/lib/plainline/types";
 
@@ -16,14 +18,26 @@ const VIEWS: { id: ViewId; label: string; hint: string }[] = [
   { id: "review", label: "Review", hint: "What matched, what did not" },
 ];
 
-function download(filename: string, text: string, mime = "text/plain;charset=utf-8") {
-  const blob = new Blob([text], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
+function download(filename: string, text: string, mime = "text/plain;charset=utf-8"): "saved" | "opened" | "copied" {
+  return saveTextFile(filename, text, mime);
+}
+
+function openPluginDownload() {
+  let framed = false;
+  try {
+    framed = window.parent !== window;
+  } catch {
+    framed = true;
+  }
+  if (!framed) {
+    void savePluginZip();
+    return;
+  }
+  const opened = window.open(withPreviewPrefix("/plugin"), "_blank");
+  if (!opened) {
+    void navigator.clipboard.writeText(pluginZipUrl()).catch(() => {});
+    void savePluginZip();
+  }
 }
 
 async function copyText(text: string): Promise<boolean> {
@@ -38,6 +52,7 @@ async function copyText(text: string): Promise<boolean> {
 export function Desk() {
   const desk = useDesk();
   const [copied, setCopied] = useState<"" | "resume" | "letter">("");
+  const [saveNote, setSaveNote] = useState("");
 
   useEffect(() => {
     void useDesk.persist.rehydrate();
@@ -75,10 +90,20 @@ export function Desk() {
       packet,
       stale,
     });
-    download(
-      exportFileName(inputs.profile.name),
-      `${JSON.stringify(doc, null, 2)}\n`,
-      "application/json;charset=utf-8",
+    noteSave(
+      download(exportFileName(inputs.profile.name), `${JSON.stringify(doc, null, 2)}\n`, "application/json;charset=utf-8"),
+    );
+  }
+
+  function noteSave(result: "saved" | "opened" | "copied") {
+    if (result === "saved") {
+      setSaveNote("");
+      return;
+    }
+    setSaveNote(
+      result === "opened"
+        ? "The preview cannot save a file. The export page has the full text."
+        : "Copied. The preview blocked the export page, so paste the text from the clipboard.",
     );
   }
 
@@ -96,6 +121,9 @@ export function Desk() {
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn-ghost" onClick={() => openPluginDownload()}>
+              Download plugin 0.8.1
+            </button>
             <button type="button" className="btn-ghost" onClick={() => desk.loadPractice()}>
               Practice case
             </button>
@@ -129,6 +157,9 @@ export function Desk() {
         </nav>
 
         <main className="min-w-0">
+          {saveNote ? (
+            <p className="no-print mb-4 border border-line bg-soft px-3 py-2 text-sm">{saveNote}</p>
+          ) : null}
           {stale ? (
             <p className="no-print mb-4 border border-line bg-soft px-3 py-2 text-sm">
               The record or posting changed. Build drafts again before you trust the pages.
@@ -147,7 +178,7 @@ export function Desk() {
               onChange={desk.setResumeText}
               onCopy={() => void onCopy("resume")}
               onScrub={desk.scrubDrafts}
-              onDownload={() => download("resume.txt", desk.resumeText)}
+              onDownload={() => noteSave(download("resume.txt", desk.resumeText))}
               onDownloadJson={onDownloadJson}
             />
           ) : null}
@@ -161,7 +192,7 @@ export function Desk() {
               onChange={desk.setLetterText}
               onCopy={() => void onCopy("letter")}
               onScrub={desk.scrubDrafts}
-              onDownload={() => download("cover-letter.txt", desk.letterText)}
+              onDownload={() => noteSave(download("cover-letter.txt", desk.letterText))}
               onDownloadJson={onDownloadJson}
             />
           ) : null}
@@ -188,6 +219,7 @@ export function Desk() {
               score={packet.score}
               covered={packet.covered}
               total={packet.total}
+              hits={packet.hits}
               swaps={packet.swaps}
               gaps={packet.gaps}
               rejected={desk.rejected}
@@ -447,11 +479,18 @@ function Draft(props: {
   );
 }
 
+function fieldLabel(field: "title" | "skills" | "bullet"): string {
+  if (field === "bullet") return "a bullet";
+  if (field === "skills") return "the skills line";
+  return "a role title";
+}
+
 function Review(props: {
   score: number;
   covered: number;
   total: number;
-  swaps: { id: string; name: string; postingSays: string; recordSays: string }[];
+  hits: { id: string; name: string; postingSays: string; recordSays: string; field: "title" | "skills" | "bullet" }[];
+  swaps: { id: string; name: string; postingSays: string; recordSays: string; field: "title" | "skills" | "bullet" }[];
   gaps: { id: string; postingSays: string; note: string }[];
   rejected: string[];
   onToggle: (id: string) => void;
@@ -463,7 +502,7 @@ function Review(props: {
     <section className="space-y-6">
       <Heading
         title="Fit review"
-        body="Coverage counts a posting term when your record uses that term or a true synonym. Turn a swap off to keep your wording, then choose Build drafts. Gaps stay out of the draft."
+        body="Coverage is a hit list, not a weighted score. One mention in a role title, the skills line, or a bullet covers a requirement. A repeat does not raise it. Education and employer names do not count. Turn a swap off to keep your wording, then choose Build drafts."
       />
       <button type="button" className="btn-ghost" onClick={props.onDownloadJson}>
         Download .json
@@ -473,6 +512,24 @@ function Review(props: {
         <Stat label="Supported" value={`${props.covered}`} />
         <Stat label="Left out" value={`${props.total - props.covered}`} />
       </div>
+
+      <section className="space-y-2">
+        <h3 className="font-serif text-xl">Where it matched</h3>
+        {props.hits.length === 0 ? (
+          <p className="text-muted">No posting requirement is supported by a title, a skill, or a bullet yet.</p>
+        ) : (
+          <ul className="space-y-2">
+            {props.hits.map((hit) => (
+              <li key={hit.id} className="border border-line bg-sheet p-3 text-sm">
+                <span className="font-medium">{hit.name}</span>
+                <span className="mt-1 block text-muted">
+                  Posting says "{hit.postingSays}". Found in {fieldLabel(hit.field)} as "{hit.recordSays}".
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section className="space-y-2">
         <h3 className="font-serif text-xl">Language swaps</h3>
@@ -498,7 +555,7 @@ function Review(props: {
                     <span>
                       <span className="block font-medium">{swap.name}</span>
                       <span className="block text-sm text-muted">
-                        Posting says "{swap.postingSays}". Your record says "{swap.recordSays}".
+                        Posting says "{swap.postingSays}". Your record says "{swap.recordSays}" in {fieldLabel(swap.field)}.
                         {on
                           ? " Build will use the posting's term in the summary and skills."
                           : " Build will keep your term."}

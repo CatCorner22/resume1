@@ -37,11 +37,22 @@ export type Inputs = {
   bridge: string;
 };
 
+export type FieldName = "title" | "skills" | "bullet";
+
+export type Hit = {
+  id: string;
+  name: string;
+  postingSays: string;
+  recordSays: string;
+  field: FieldName;
+};
+
 export type Swap = {
   id: string;
   name: string;
   postingSays: string;
   recordSays: string;
+  field: FieldName;
 };
 
 export type Gap = {
@@ -65,6 +76,7 @@ export type Packet = {
   letter: string;
   score: number;
   swaps: Swap[];
+  hits: Hit[];
   gaps: Gap[];
   issues: Issue[];
   checks: Check[];

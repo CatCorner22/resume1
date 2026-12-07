@@ -4,6 +4,8 @@ Plainline drafts a one-column resume and a short cover letter from a job posting
 
 It does not invent an employer, a tool, a degree, a metric, or a year count. It does not rename one product as another. A posting phrase appears in the letter only when one of the proof sentences supports it.
 
+Coverage is the share of posting requirements found in the record. One mention covers a requirement. Further repeats do not raise the number, and the number is not a keyword weight. A requirement counts only when the phrase sits in a role title, the skills line, or one bullet. A school line or an employer name does not. A phrase denied with "no", "not", or "without" does not. The review names the field that matched. The employer on the posting is not itself a requirement.
+
 ## Tracker
 
 On the Tracker step, copy the ChatGPT instructions and paste the JSON it returns.
@@ -25,6 +27,12 @@ A date such as `03/2018 - Present` is copied as written. Present is not replaced
 ## Strict pair
 
 The Record and Review steps check each role the way a strict extractor pairs jobs. Bullets count only when the organization, the title, the start year, and the end year can all match. The check flags a missing year, an open role that also has an end year, two jobs that share that identity, and skills that differ only by case. It does not merge those skills and it does not invent a year. Draft bullets stay in the order you wrote them. After six in one role, later bullets stay in the record.
+
+## Files
+
+Resume, letter, review JSON, and tracker JSON use **Download**. In the chat preview the browser will not save the file. Plainline opens an export page with the full text so you can copy it. In its own browser tab, Download saves the file.
+
+The Codex plugin button opens the plugin page. Copy the zip link if the preview will not save it.
 
 ## JSON
 

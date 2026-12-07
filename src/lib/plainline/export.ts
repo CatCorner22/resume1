@@ -29,7 +29,8 @@ export type PlainlineExport = {
     score: number;
     covered: number;
     total: number;
-    swaps: { name: string; postingSays: string; recordSays: string; accepted: boolean }[];
+    swaps: { name: string; postingSays: string; recordSays: string; field: string; accepted: boolean }[];
+    hits: { name: string; postingSays: string; recordSays: string; field: string }[];
     gaps: { postingSays: string; note: string }[];
     checks: Check[];
     notes: Issue[];
@@ -113,7 +114,14 @@ export function buildExport(args: {
         name: swap.name,
         postingSays: swap.postingSays,
         recordSays: swap.recordSays,
+        field: swap.field,
         accepted: !rejected.has(swap.id),
+      })),
+      hits: args.packet.hits.map((hit) => ({
+        name: hit.name,
+        postingSays: hit.postingSays,
+        recordSays: hit.recordSays,
+        field: hit.field,
       })),
       gaps: args.packet.gaps.map((gap) => ({
         postingSays: gap.postingSays,

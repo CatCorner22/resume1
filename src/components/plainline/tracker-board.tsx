@@ -9,17 +9,7 @@ import {
   type TrackedJob,
   type TrackerStatus,
 } from "@/lib/plainline/tracker";
-
-function download(filename: string, text: string) {
-  const blob = new Blob([text], { type: "application/json;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  const click = link;
-  click.href = url;
-  click.download = filename;
-  click.click();
-  URL.revokeObjectURL(url);
-}
+import { saveTextFile } from "@/lib/plainline/save-text";
 
 function todayStamp(): string {
   return new Date().toISOString().slice(0, 10);
@@ -87,7 +77,18 @@ export function TrackerBoard(props: {
           <button
             type="button"
             className="btn-ghost"
-            onClick={() => download(trackerFileName(), `${JSON.stringify(trackerDocument(props.jobs), null, 2)}\n`)}
+            onClick={() => {
+              const result = saveTextFile(
+                trackerFileName(),
+                `${JSON.stringify(trackerDocument(props.jobs), null, 2)}\n`,
+                "application/json;charset=utf-8",
+              );
+              if (result === "opened") {
+                setMessage("The preview cannot save a file. The export page has the tracker text.");
+              } else if (result === "copied") {
+                setMessage("Copied the tracker. The preview blocked the export page.");
+              }
+            }}
           >
             Download tracker .json
           </button>

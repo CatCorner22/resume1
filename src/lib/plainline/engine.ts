@@ -1,5 +1,5 @@
 import { CLUSTERS, COUSINS, TOOLS, type Cluster, type Tool } from "./synonyms.ts";
-import type { Check, Gap, Inputs, Issue, Packet, Profile, Swap } from "./types.ts";
+import type { Check, FieldName, Gap, Hit, Inputs, Issue, Packet, Profile, Swap } from "./types.ts";
 import {
   asProof,
   cleanBullet,
@@ -90,18 +90,69 @@ function uniqueById(spans: Span[]): Map<string, Span[]> {
   return map;
 }
 
-function preferredSurface(spans: Span[]): string {
-  return [...spans].sort((a, b) => b.surface.length - a.surface.length)[0]?.surface ?? "";
+const NEGATED =
+  /(?:\b(?:no|not|without|never|lacking|cannot|can't)\b|\black of\b)(?:\s+[\p{L}\p{N}'-]+){0,4}\s*$/iu;
+
+function isNegated(text: string, start: number): boolean {
+  const before = fold(text.slice(Math.max(0, start - 48), start));
+  return NEGATED.test(before);
 }
 
-function recordBlob(profile: Profile): string {
-  const education = profile.education
-    .map((item) => `${item.credential} ${item.school} ${item.year}`)
-    .join("\n");
-  const roles = profile.roles
-    .map((role) => `${role.title}\n${role.org}\n${role.dates}\n${role.bullets}`)
-    .join("\n");
-  return [profile.targetTitle, roles, education, profile.skills].join("\n");
+function acceptedSpans(text: string): Span[] {
+  return collect(text).filter((span) => !isNegated(text, span.start));
+}
+
+function deniedSpans(text: string): Span[] {
+  return collect(text).filter((span) => isNegated(text, span.start));
+}
+
+type Proof = Span & { field: FieldName };
+
+const FIELD_RANK: Record<FieldName, number> = { bullet: 0, skills: 1, title: 2 };
+
+function proofFields(profile: Profile): { field: FieldName; text: string }[] {
+  const fields: { field: FieldName; text: string }[] = [];
+  if (profile.targetTitle.trim()) fields.push({ field: "title", text: profile.targetTitle });
+  for (const skill of splitSkills(profile.skills)) {
+    fields.push({ field: "skills", text: skill });
+  }
+  for (const role of profile.roles) {
+    if (role.title.trim()) fields.push({ field: "title", text: role.title });
+    for (const bullet of splitLines(role.bullets)) {
+      fields.push({ field: "bullet", text: bullet });
+    }
+  }
+  return fields;
+}
+
+function locate(fields: { field: FieldName; text: string }[], take: (text: string) => Span[]): Proof[] {
+  const found: Proof[] = [];
+  for (const field of fields) {
+    for (const span of take(field.text)) {
+      found.push({ ...span, field: field.field });
+    }
+  }
+  return found;
+}
+
+function groupProofs(spans: Proof[]): Map<string, Proof[]> {
+  const map = new Map<string, Proof[]>();
+  for (const span of spans) {
+    const list = map.get(span.id) ?? [];
+    list.push(span);
+    map.set(span.id, list);
+  }
+  return map;
+}
+
+function bestProof(spans: Proof[]): Proof {
+  return [...spans].sort(
+    (a, b) => FIELD_RANK[a.field] - FIELD_RANK[b.field] || b.surface.length - a.surface.length,
+  )[0]!;
+}
+
+function preferredSurface(spans: Span[]): string {
+  return [...spans].sort((a, b) => b.surface.length - a.surface.length)[0]?.surface ?? "";
 }
 
 function pickProofs(
@@ -138,9 +189,8 @@ function pickProofs(
 }
 
 function bulletScore(bullet: string, ids: Set<string>): number {
-  const spans = collect(bullet);
   const seen = new Set<string>();
-  for (const span of spans) {
+  for (const span of acceptedSpans(bullet)) {
     if (ids.has(span.id)) seen.add(span.id);
   }
   return seen.size;
@@ -170,9 +220,12 @@ function skillLine(
   posting: Map<string, Span[]>,
   rejected: ReadonlySet<string>,
 ): string {
-  const skills = splitSkills(profile.skills);
-  const ranked = skills.map((skill) => {
+  const skills = splitSkills(profile.skills).filter((skill) => {
     const spans = collect(skill);
+    return spans.length === 0 || spans.some((span) => !isNegated(skill, span.start));
+  });
+  const ranked = skills.map((skill) => {
+    const spans = acceptedSpans(skill);
     const exact = spans.find(
       (span) => posting.has(span.id) && fold(span.surface) === fold(skill),
     );
@@ -221,34 +274,56 @@ function cousinNotes(postingText: string, recordText: string, gaps: Gap[]): stri
 }
 
 export function buildPacket(input: Inputs, rejected: ReadonlySet<string>): Packet {
-  const postingText = `${input.job.title}\n${input.job.company}\n${input.job.posting}`;
-  const recordText = recordBlob(input.profile);
-  const postingSpans = uniqueById(collect(postingText));
-  const recordSpans = uniqueById(collect(recordText));
+  const postingText = `${input.job.title}\n${input.job.posting}`;
+  const fields = proofFields(input.profile);
+  const recordText = fields.map((field) => field.text).join("\n");
+  const postingSpans = uniqueById(acceptedSpans(postingText));
+  const proofById = groupProofs(locate(fields, acceptedSpans));
+  const denied = groupProofs(locate(fields, deniedSpans));
+  const weak = uniqueById(
+    acceptedSpans(
+      [
+        ...input.profile.education.map((item) => `${item.credential} ${item.school}`),
+        ...input.profile.roles.map((role) => role.org),
+      ].join("\n"),
+    ),
+  );
 
   const swaps: Swap[] = [];
+  const hits: Hit[] = [];
   const gaps: Gap[] = [];
   const coveredIds = new Set<string>();
 
   for (const [id, spans] of postingSpans) {
     const postingSays = preferredSurface(spans);
-    const record = recordSpans.get(id);
-    if (!record) {
-      gaps.push({
-        id,
-        postingSays,
-        note: `The posting names "${postingSays}". It is not in your record, so the drafts leave it out. Add it only if you did that work.`,
-      });
+    const proof = proofById.get(id);
+    if (!proof) {
+      const name = postingSays;
+      const note = denied.has(id)
+        ? `The posting names "${name}". Your record denies that phrase, so the drafts leave it out.`
+        : weak.has(id)
+          ? `The posting names "${name}". It shows up only in education or an employer name, which does not prove the work. The drafts leave it out.`
+          : `The posting names "${name}". It is not in a title, a skill, or a bullet, so the drafts leave it out. Add it only if you did that work.`;
+      gaps.push({ id, postingSays, note });
       continue;
     }
     coveredIds.add(id);
-    const recordSays = preferredSurface(record);
+    const chosen = bestProof(proof);
+    const recordSays = chosen.surface;
+    hits.push({
+      id,
+      name: spans[0]?.name ?? id,
+      postingSays,
+      recordSays,
+      field: chosen.field,
+    });
     if (fold(postingSays) !== fold(recordSays)) {
       swaps.push({
         id,
         name: spans[0]?.name ?? id,
         postingSays,
         recordSays,
+        field: chosen.field,
       });
     }
   }
@@ -293,7 +368,9 @@ export function buildPacket(input: Inputs, rejected: ReadonlySet<string>): Packe
     })),
   );
   const proofBullets = pickProofs(flatBullets);
-  const proofIds = new Set(collect(proofBullets.map((item) => item.bullet).join("\n")).map((span) => span.id));
+  const proofIds = new Set(
+    acceptedSpans(proofBullets.map((item) => item.bullet).join("\n")).map((span) => span.id),
+  );
   const letterEcho = [...postingSpans.entries()]
     .filter(([id]) => proofIds.has(id) && coveredIds.has(id) && !rejected.has(id))
     .map(([, spans]) => preferredSurface(spans))
@@ -304,7 +381,10 @@ export function buildPacket(input: Inputs, rejected: ReadonlySet<string>): Packe
 
   const experience = input.profile.roles
     .map((role) => {
-      const lines = splitLines(role.bullets);
+      const lines = splitLines(role.bullets).filter((bullet) => {
+        const spans = collect(bullet);
+        return spans.length === 0 || spans.some((span) => !isNegated(bullet, span.start));
+      });
       const cleaned = lines
         .slice(0, 6)
         .map((bullet) => cleanBullet(bullet))
@@ -410,6 +490,7 @@ export function buildPacket(input: Inputs, rejected: ReadonlySet<string>): Packe
     letter,
     score,
     swaps,
+    hits,
     gaps,
     issues: [...issues, ...draft.issues],
     checks: draft.checks,
